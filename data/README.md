@@ -11,8 +11,8 @@ This HDF5 file contains pre-computed Gaussian-copula covariance matrices derived
 See `notebooks/00_preprocessing.ipynb` for the full preprocessing pipeline.
 The notebook regenerates the primary file from the cleaned MA/DBS MATLAB inputs used by the
 diagnostics, checking state counts and scan indices against `scan_metadata.csv`. It fits regional
-OLS global-signal regression to each full scan in both datasets, then retains the first 250 MA
-samples (~600 s) or every other DBS sample (250 points, ~625 s) before the Gaussian copula.
+OLS global-signal regression to each full DBS scan only (MA is not regressed), then retains the
+first 250 MA samples (~600 s) or every other DBS sample (250 points, ~625 s) before the Gaussian copula.
 The acquisition band-pass and MA-only notch are unchanged; no-GSR and added-DBS-notch
 sensitivities remain in `notebooks/diagnostics/01_B_omega_sensitivity.ipynb`.
 

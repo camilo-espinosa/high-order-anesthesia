@@ -11,12 +11,15 @@ import h5py
 import os
 import itertools
 from collections import Counter
+from functools import lru_cache
 import logging
 import nibabel as nib
 from nilearn import surface
 import plotly.graph_objs as go
 from plotly.subplots import make_subplots
 from src.hoi_anesthesia.io import load_covariance_dict
+from pathlib import Path
+import plotly.io as pio
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -411,6 +414,135 @@ def plot_synergy_dissociation(animal_summary, animal):
     return fig
 
 
+def export_cocomac_pngs(map_specs, surface_directory):
+    """Export (path, plotting-keyword-dict) pairs in bounded, four-image batches."""
+    for start in range(0, len(map_specs), 4):
+        batch = map_specs[start:start + 4]
+        figures = [
+            plot_cocomac_region_values(
+                file_path=surface_directory, show=False, **options
+            )
+            for _, options in batch
+        ]
+        pio.write_images(
+            figures, [str(path) for path, _ in batch], scale=1.5,
+            width=[figure.layout.width for figure in figures],
+            height=[figure.layout.height for figure in figures],
+        )
+        print(f"Saved brain-map PNGs: {start + len(batch)}/{len(map_specs)}")
+        del figures
+
+
+def export_descriptive_region_maps(region_values, run_dir, surface_directory):
+    """Export Stage-6 maps and layouts, using shared symmetric colour limits."""
+    run_dir = Path(run_dir)
+    required = {"dataset", "map", "polarity", "order", "region", "observed",
+                "null_mean", "null_sd", "z", "value", "normalization", "status"}
+    if not required.issubset(region_values.columns):
+        raise ValueError(
+            "MA,DBS/relabeling=observed/order=all/polarity=both/region=all: "
+            f"missing region-value columns {required - set(region_values.columns)}."
+        )
+    expected = {
+        (dataset, map_name, polarity, order)
+        for dataset in ("MA", "DBS")
+        for map_name in ("A", "B", "C")
+        for polarity in (-1, 1)
+        for order in (("all",) if map_name == "A" else
+                      ("all", *(f"n{n}" for n in range(3, 10))))
+    }
+    expected.update((dataset, "summary", 0, "all") for dataset in ("MA", "DBS"))
+    groups = region_values.groupby(["dataset", "map", "polarity", "order"], sort=False)
+    actual = set(groups.groups)
+    if actual != expected:
+        raise ValueError(
+            f"Descriptive maps: missing units {expected - actual}; unexpected units {actual - expected}; "
+            "relabeling=observed, region=all."
+        )
+    vectors = {}
+    for key, local in groups:
+        context = f"{key[0]}/relabeling=observed/order={key[3]}/polarity={key[2]}/map={key[1]}"
+        local = local.sort_values("region")
+        if not np.array_equal(local["region"].to_numpy(), np.arange(82)):
+            raise ValueError(f"{context}/region=all: expected exactly region indices 0-81.")
+        values = local["value"].to_numpy(dtype=float)
+        bad = np.flatnonzero(~np.isfinite(values))
+        if len(bad):
+            raise ValueError(f"{context}/region={bad.tolist()}: undefined map values.")
+        if key[1] in ("B", "C"):
+            statistics = local[["observed", "null_mean", "null_sd", "z"]].to_numpy(dtype=float)
+            bad = np.flatnonzero(~np.isfinite(statistics).all(axis=1) | (statistics[:, 2] <= 0))
+            if len(bad):
+                raise ValueError(f"{context}/region={bad.tolist()}: undefined statistics or zero null SD.")
+        if key[1] != "A" and not np.array_equal(local["z"].to_numpy(dtype=float), values):
+            raise ValueError(f"{context}/region=all: map values do not match saved z.")
+        if not local["status"].eq("descriptive").all():
+            raise ValueError(f"{context}/region=all: all maps must be labelled descriptive.")
+        vectors[key] = values
+    limits = {
+        "A": max(np.abs(v).max() for k, v in vectors.items() if k[1] == "A"),
+        "BC": max(np.abs(v).max() for k, v in vectors.items() if k[1] in ("B", "C")),
+        "summary": max(np.abs(v).max() for k, v in vectors.items() if k[1] == "summary"),
+    }
+    for name, limit in limits.items():
+        if not np.isfinite(limit) or limit <= 0:
+            raise ValueError(
+                f"MA,DBS/relabeling=observed/order=all/polarity=both/region=all/map={name}: "
+                "undefined or zero shared colour limit."
+            )
+    surface_directory = str(surface_directory)
+    for filename in ("f99_surface_147k.gii", "f99_regionMapping_147k_84.gii"):
+        path = Path(surface_directory).joinpath(filename)
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"MA,DBS/relabeling=observed/order=all/polarity=both/region=all: missing {path}"
+            )
+    surface_directory = surface_directory.rstrip("\\/") + os.sep
+    titles = {
+        "A": "node-strength d\u0303 (R \u2212 NR)",
+        "B": "z vs permutation null",
+        "C": "z vs permutation null",
+        "summary": "z_C syn \u2212 z_C red",
+    }
+    paths = {}
+    rows = []
+    map_specs = []
+    # Each exported map retains all six CoCoMac views; layouts tile those PNGs.
+    for key, values in vectors.items():
+        dataset, map_name, polarity, order = key
+        direction = "negative" if polarity == -1 else "positive"
+        limit = limits["BC" if map_name in ("B", "C") else map_name]
+        title = f"{dataset}, map {map_name}, {order}, polarity {polarity}: descriptive"
+        filename = (f"{dataset}_map_summary.png" if map_name == "summary" else
+                    f"{dataset}_map{map_name}_{direction}_{order}.png")
+        path = run_dir.joinpath(filename)
+        map_specs.append((path, dict(
+            values=values, cmap_name="RdBu_r", vmin=-limit, vmax=limit,
+            colorbar_title=titles[map_name], title=title,
+        )))
+        paths[key] = path
+        rows.append(dict(dataset=dataset, map=map_name, polarity=polarity,
+                         order=order, vmax=limit, path=str(path), status="descriptive"))
+    export_cocomac_pngs(map_specs, surface_directory)
+    for dataset in ("MA", "DBS"):
+        for order in ("all", *(f"n{n}" for n in range(3, 10))):
+            columns = ("A", "B", "C") if order == "all" else ("B", "C")
+            figure, axes = plt.subplots(2, len(columns), figsize=(6 * len(columns), 9))
+            for row, polarity in enumerate((1, -1)):
+                for col, map_name in enumerate(columns):
+                    axis = axes[row, col]
+                    axis.imshow(plt.imread(paths[dataset, map_name, polarity, order]))
+                    axis.set_axis_off()
+            figure.suptitle(
+                f"{dataset}: descriptive, {order}; rows redundant (+), synergistic (-); "
+                f"columns {', '.join(columns)}"
+            )
+            figure.tight_layout()
+            figure.savefig(run_dir.joinpath(f"{dataset}_maps_{order}.png"), dpi=160)
+            plt.close(figure)
+    return pd.DataFrame(rows)
+
+
 def plot_synergy_pairwise_silence(predictions):
     """Plot fold-centered held-out Omega and matched-region mean FC by class and animal."""
     models = predictions.loc[predictions["model"] == "omega_direction"].copy()
@@ -500,6 +632,22 @@ def plot_synergy_animal_consistency(animal):
     return fig
 
 
+@lru_cache(maxsize=1)
+def _cocomac_surface_geometry(surface_path, label_path, _surface_mtime, _label_mtime):
+    coords, faces = surface.load_surf_mesh(str(surface_path))
+    region_map = nib.load(str(label_path)).darrays[0].data.astype(int)
+    if region_map.shape != (len(coords),):
+        raise ValueError(f"{label_path}: region labels do not match {surface_path}.")
+    atlas_labels = np.concatenate([np.arange(0, 41), np.arange(42, 83)])
+    region_indices = np.full(region_map.shape, 82, dtype=np.intp)
+    for index, label in enumerate(atlas_labels):
+        region_indices[region_map == label] = index
+    half = len(coords) // 2
+    faces_L = faces[np.all(faces < half, axis=1)]
+    faces_R = faces[np.all(faces >= half, axis=1)] - half
+    return coords, faces, region_indices, faces_L, faces_R
+
+
 def plot_cocomac_region_values(
     values,
     file_path="data/visualization/",
@@ -513,6 +661,7 @@ def plot_cocomac_region_values(
     width=1000,
     distance=1,
     title="",
+    region_mask=None,
 ):
     """
     Plot a scalar value per CoCoMac region (82 regions) on the f99 surface
@@ -533,45 +682,50 @@ def plot_cocomac_region_values(
         Title for the colorbar (e.g. 'count', 'Ω', etc.).
     show : bool
         If True, call fig.show().
+    region_mask : array-like of bool, shape (82,), optional
+        Explicitly selected regions. Others are drawn gray, not assigned zero.
+        Values must be finite on selected regions; off-mask NaNs are allowed.
+
+    Notes
+    -----
+    Surface geometry is cached in memory until its path or modification time
+    changes. Masked meshes omit unused vertices without removing any triangles.
     """
 
     values = np.asarray(values, dtype=float)
-    if values.shape[0] != 82:
+    if values.shape != (82,):
         raise ValueError("`values` must have length 82 (one per CoCoMac region).")
+    if region_mask is not None:
+        region_mask = np.asarray(region_mask)
+        if region_mask.shape != (82,) or region_mask.dtype != np.dtype(bool):
+            raise ValueError("`region_mask` must contain exactly 82 boolean values.")
+        if not region_mask.any():
+            raise ValueError("`region_mask` has no selected regions; record an unavailable map.")
+        if not np.isfinite(values[region_mask]).all():
+            raise ValueError("Selected regions contain undefined map values.")
+        values = np.where(region_mask, values, np.nan)
 
-    # --- Load surface and labels ---
-    surf_file = file_path + "f99_surface_147k.gii"
-    label_file = file_path + "f99_regionMapping_147k_84.gii"
-
-    coords, faces = surface.load_surf_mesh(surf_file)
-    region_map = nib.load(label_file).darrays[0].data.astype(int)
-
+    surface_directory = Path(file_path).resolve()
+    surf_file = surface_directory.joinpath("f99_surface_147k.gii")
+    label_file = surface_directory.joinpath("f99_regionMapping_147k_84.gii")
+    coords, faces, region_indices, faces_L, faces_R = _cocomac_surface_geometry(
+        surf_file, label_file, surf_file.stat().st_mtime_ns, label_file.stat().st_mtime_ns
+    )
     n_vertices = coords.shape[0]
 
-    # f99 mapping: CoCoMac indices (1..82) -> region_map values (vec2coco)
-    vec2coco = np.concatenate([np.arange(0, 41), np.arange(42, 83)])
-    hole_mask = ~np.isin(
-        region_map, vec2coco
-    )  # vertices not belonging to the 82 regions (e.g., label 41)
+    selected_vertices = None
+    if region_mask is not None:
+        selected_vertices = np.append(region_mask, False)[region_indices]
+        if not selected_vertices[faces].all(axis=1).any():
+            raise ValueError("Selected regions have no complete triangles on the supplied surface.")
 
-    # Map region index (1..82) -> value from `values`
-    region_values = {rid: values[rid - 1] for rid in range(1, 83)}
-
-    # --- Build per-vertex scalar array ---
-    # vertex_vals = np.zeros_like(region_map, dtype=float)
-    vertex_vals = np.full(region_map.shape, np.nan, dtype=float)
-    for idx, coco_val in enumerate(vec2coco):
-        rid = idx + 1  # CoCoMac region ID
-        v = region_values[rid]
-        vertex_vals[region_map == coco_val] = v
-    vertex_vals[hole_mask] = 0
+    # Index 82 preserves the atlas's existing zero-valued medial-wall holes.
+    vertex_vals = np.append(values, 0.0)[region_indices]
     # --- Hemisphere split ---
     coords_L = coords[: n_vertices // 2]
-    faces_L = faces[np.all(faces < n_vertices // 2, axis=1)]
     vals_L = vertex_vals[: n_vertices // 2]
 
     coords_R = coords[n_vertices // 2 :]
-    faces_R = faces[np.all(faces >= n_vertices // 2, axis=1)] - n_vertices // 2
     vals_R = vertex_vals[n_vertices // 2 :]
 
     coords_all = coords
@@ -610,11 +764,44 @@ def plot_cocomac_region_values(
         vertical_spacing=0.00,
     )
 
-    def add_brain(row, col, crd, fcs, vals, camera, showscale=False):
+    def add_brain(row, col, crd, fcs, vals, camera, showscale=False, selected=None):
+        fig.update_scenes(
+            dict(
+                xaxis=dict(visible=False),
+                yaxis=dict(visible=False),
+                zaxis=dict(visible=False),
+                camera=camera,
+                aspectmode="data",
+            ),
+            row=row,
+            col=col,
+        )
+        if selected is not None:
+            selected_faces = selected[fcs].all(axis=1)
+            background = fcs[~selected_faces]
+            if len(background):
+                vertices, remapped = np.unique(background, return_inverse=True)
+                background_coords = crd[vertices]
+                background = remapped.reshape(background.shape).astype(background.dtype, copy=False)
+                fig.add_trace(
+                    go.Mesh3d(
+                        x=background_coords[:, 0], y=background_coords[:, 1], z=background_coords[:, 2],
+                        i=background[:, 0], j=background[:, 1], k=background[:, 2],
+                        color="#bdbdbd", showscale=False, hoverinfo="skip",
+                        lighting=dict(ambient=0.8, diffuse=0.6, roughness=0.9),
+                    ),
+                    row=row, col=col,
+                )
+            fcs = fcs[selected_faces]
+            if len(fcs):
+                vertices, remapped = np.unique(fcs, return_inverse=True)
+                crd, vals = crd[vertices], vals[vertices]
+                fcs = remapped.reshape(fcs.shape).astype(fcs.dtype, copy=False)
+        if not len(fcs):
+            return
         tickvals = np.linspace(vmin, vmax, 5)
         ticktext = [sci_label(v) for v in tickvals]
-        fig.add_trace(
-            go.Mesh3d(
+        mesh = go.Mesh3d(
                 x=crd[:, 0],
                 y=crd[:, 1],
                 z=crd[:, 2],
@@ -645,29 +832,18 @@ def plot_cocomac_region_values(
                     else None
                 ),
                 lighting=dict(ambient=0.8, diffuse=0.6, roughness=0.9),
-            ),
-            row=row,
-            col=col,
-        )
-        fig.update_scenes(
-            dict(
-                xaxis=dict(visible=False),
-                yaxis=dict(visible=False),
-                zaxis=dict(visible=False),
-                camera=camera,
-                aspectmode="data",
-            ),
-            row=row,
-            col=col,
-        )
+            )
+        fig.add_trace(mesh, row=row, col=col)
 
     # Add hemispheres and top/bottom; show colorbar only once (e.g., top view)
-    add_brain(1, 1, coords_R, faces_R, vals_R, views["medial_R"], showscale=False)
-    add_brain(1, 3, coords_L, faces_L, vals_L, views["medial_L"], showscale=False)
-    add_brain(2, 3, coords_L, faces_L, vals_L, views["lateral_L"], showscale=False)
-    add_brain(2, 1, coords_R, faces_R, vals_R, views["lateral_R"], showscale=False)
-    add_brain(1, 2, coords_all, faces_all, vals_all, views["top"], showscale=True)
-    add_brain(2, 2, coords_all, faces_all, vals_all, views["bottom"], showscale=False)
+    mask_L = selected_vertices[: n_vertices // 2] if selected_vertices is not None else None
+    mask_R = selected_vertices[n_vertices // 2 :] if selected_vertices is not None else None
+    add_brain(1, 1, coords_R, faces_R, vals_R, views["medial_R"], selected=mask_R)
+    add_brain(1, 3, coords_L, faces_L, vals_L, views["medial_L"], selected=mask_L)
+    add_brain(2, 3, coords_L, faces_L, vals_L, views["lateral_L"], selected=mask_L)
+    add_brain(2, 1, coords_R, faces_R, vals_R, views["lateral_R"], selected=mask_R)
+    add_brain(1, 2, coords_all, faces_all, vals_all, views["top"], showscale=True, selected=selected_vertices)
+    add_brain(2, 2, coords_all, faces_all, vals_all, views["bottom"], selected=selected_vertices)
 
     fig.update_layout(
         height=height,

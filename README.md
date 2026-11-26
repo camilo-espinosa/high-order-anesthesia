@@ -18,19 +18,21 @@ Two complementary datasets are analysed:
 | **MA** (multi-anesthesia) | Wakefulness + propofol, sevoflurane, ketamine |
 | **DBS** (deep brain stimulation) | Wakefulness + propofol anesthesia + central-thalamus stimulation at two intensities |
 
-The primary revision analysis uses ordinary leave-one-animal-out (LOAO) validation. Within each
-training fold and *n*-plet size *n* ∈ {3, …, 9}, subsets maximise animal-balanced ROC-AUC for
-**responsive (C)** versus **non-responsive (NR)** scans under two optimisation polarities:
+The primary revision analysis is a **dissociation analysis** (see
+[`DISSOCIATION_PROCEDURE.md`](DISSOCIATION_PROCEDURE.md)): for *n* ∈ {3, …, 9} it asks which sets of
+regions (*n*-plets) show a change in Ω between **responsive (R, awake)** and **non-responsive (NR)**
+scans that mean within-n-plet FC and every single edge of the same set do not reproduce
+(D = d̃_Ω − max(|d̃_mean FC|, max_e |d̃_e|)). Two polarities are searched separately:
 
-- **Ω_C > Ω_NR** — redundancy elevated in wakefulness
-- **Ω_NR > Ω_C** — synergy-to-redundancy transition in non-responsiveness
+- **Redundant (+)** — Ω larger in R than in NR
+- **Synergistic (−)** — Ω smaller in R than in NR
 
-Orders 3-5 use exhaustive search; orders 6-9 use simulated annealing. Symmetric baselines optimise
-mean within-n-plet Fisher-z FC and fit full pairwise-vector models on both selected sets.
-Training-only logistic calibration allows held-out probabilities to be pooled for animal-balanced
-ROC-AUC and PR-AUC (weighted average precision). The archived LOPO pipeline and existing
-figures/results remain legacy outputs until explicitly regenerated; no new performance is claimed
-before the user runs the revision analysis.
+Orders 3-4 use exhaustive ranking and orders 5-9 a simulated-annealing archive (top 1,000 per order
+and polarity). Inference is an exact block permutation (animal × condition) of the whole ranking
+pipeline; selected networks, maps and examples are descriptive and in-sample. There is **no held-out
+validation**: leave-one-animal-out and leave-one-pair-out analyses were dropped because the datasets
+have too few animals (and DBS responsiveness is confounded with animal identity). The archived
+LOAO/LOPO notebooks are in `notebooks/supplementary/discarded/`.
 
 For MA, classification compares awake scans against deep propofol, ketamine, and
 deep sevoflurane (24 reference and 56 NR scans). Moderate propofol and moderate
@@ -53,19 +55,20 @@ high-order-anesthesia/
 │   ├── io.py                       # load_covariance_dict, save_results
 │   ├── utils.py                    # max_difference_pairs, evaluate_nplet_batched, …
 │   ├── thoi_utils.py               # simulated_annealing_parallel wrapper
-│   ├── validation.py               # Animal-balanced LOAO selection and baselines
+│   ├── validation.py               # Legacy LOAO utilities (not used by the current analysis)
 │   ├── preprocessing.py
 │   ├── stats.py
 │   └── plotting.py                 # plot_cocomac_region_values (Plotly brain maps)
 └── notebooks/
     ├── 00_preprocessing.ipynb           # Covariance matrix computation (example)
     ├── R1_discrimination/
-    │   ├── R1_A_loao.ipynb              # Primary animal-held-out validation and FC baselines
-    │   ├── R1_D_synergy_loao.ipynb      # Synergy-constrained matched-region pairwise test
-    │   ├── R1_B_region_sampling.ipynb   # Region participation maps
-    │   └── R1_C_fig2.ipynb              # Violin plots + brain maps                           → Fig 2
+    │   ├── R1_A_O_fc_dissociation.py    # Dissociation ranking, D, exact block permutations
+    │   ├── R1_B_dissociation_diagnostics.ipynb  # Scale/availability, winners, family support
+    │   ├── R1_C_fig2.ipynb              # Violin plots + brain maps
+    │   ├── R1_D_reviewer_followups.ipynb # Unselected prevalence, transfer, stimulation, offsets
+    │   └── R1_E_article_figures.ipynb   # Compact article figures with explanations
     ├── R2_order_effects/
-    │   └── R2_A_fig3.ipynb              # Boxplots + PR-AUC vs order                          → Fig 3
+    │   └── R2_A_fig3.ipynb              # Legacy PR-AUC vs order (to be retired)
     ├── R3_cross_dataset/
     │   └── R3_A_fig4.ipynb              # Cross-dataset evaluation + Table 1                  → Fig 4
     └── supplementary/
@@ -133,21 +136,15 @@ Run notebooks in order from the project root (`high-order-anesthesia/`). Each no
 | Step | Notebook | Output |
 |------|----------|--------|
 | 0 | `00_preprocessing.ipynb` | `data/covariance_matrices_gc.h5` |
-| 1 | [`R1_A_loao.ipynb`](notebooks/R1_discrimination/R1_A_loao.ipynb) | `results/R1_A_loao/` out-of-fold predictions, selections, metrics, stability and model fits |
-| 1a | [`R1_D_synergy_loao.ipynb`](notebooks/R1_discrimination/R1_D_synergy_loao.ipynb) | `results/R1_D_synergy/` synergy-constrained selections and matched-region held-out model tables |
-| 2 | `R1_B_region_sampling.ipynb` | `results/R1_C_nplet_tails_*.pkl.gz`, `results/R1_C_region_maps_*.pkl.gz` |
-| 3 | `R1_C_fig2.ipynb` | Fig 2 (violin plots + brain maps) |
-| 4 | `R2_A_fig3.ipynb` | Fig 3 (order effects + PR-AUC lines) |
-| 5 | `R3_A_fig4.ipynb` | Fig 4 + Table 1 (cross-dataset) |
-| S1–S4 | `supplementary/` | Supplementary figures |
+| 1 | `R1_A_O_fc_dissociation.py` | `results/R_1_A_omega_fc_dissociation/` rankings, dissociation tables, exact-null inference |
+| 2 | `R1_B_dissociation_diagnostics.ipynb` | `R1_B_*.csv/png` in the same folder |
+| 3 | `R1_C_fig2.ipynb` | Violins and brain maps |
+| 4 | `R1_D_reviewer_followups.ipynb` | Unselected prevalence, fixed-network transfer, CT projections, awake offsets |
+| 5 | `R1_E_article_figures.ipynb` | `results/R1_E_article_figures/` article figures and captions |
+| S | `R2_A_fig3.ipynb`, `R3_A_fig4.ipynb`, `supplementary/` | Legacy PR-AUC analyses; not part of the current article analysis |
 
-Steps 0–2 and 1a are computationally intensive (GPU recommended for steps 1 and 1a).
-Step 1a is a separate, optional R1 follow-up; criterion 3 defines near chance as both same-region pairwise models having animal-balanced accuracy at or below 0.55.
-Steps 3–5 and supplementary notebooks only load pre-computed results.
-They still consume legacy selections; they do not automatically consume the new LOAO outputs.
-Regenerate primary covariances with step 0, then assess the separate order-5 training-fold benchmark
-before running step 1. See the [LOAO workflow](notebooks/README.md#primary-loao-workflow) for fixed
-settings, output schemas and commands. Scripts, notebook cells and tests are run by the user.
+Steps 0–1 are computationally intensive (GPU recommended). Steps 2–5 load saved results; see
+[`notebooks/README.md`](notebooks/README.md). Scripts and notebook cells are run by the user.
 
 ---
 

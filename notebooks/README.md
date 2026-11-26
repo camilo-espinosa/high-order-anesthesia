@@ -13,7 +13,7 @@ Run notebooks in the order below. Computationally intensive steps benefit from a
 |----------|-------|
 | [`diagnostics/01_A_preprocessing_assumptions.ipynb`](diagnostics/01_A_preprocessing_assumptions.ipynb) | Regional global signal, spectra/notch, effective sample size and segment covariance reliability. |
 | [`diagnostics/01_B_omega_sensitivity.ipynb`](diagnostics/01_B_omega_sensitivity.ipynb) | Exhaustive orders 3 and 4 only for V0/V1/V2/V3/V4/V3r; per-dataset and pooled separation scores; four figure cells per version. |
-| [`diagnostics/02_search_benchmark.py`](diagnostics/02_search_benchmark.py) | Training-only order-5 exhaustive-versus-annealing comparison for Omega and FC on the same LOAO folds. |
+| [`diagnostics/02_search_benchmark.py`](diagnostics/02_search_benchmark.py) | Legacy LOAO helper (exhaustive-versus-annealing at order 5 on LOAO training folds). Not part of the current analysis. |
 
 Each test has a short description, plots and an interpretation from the previous diagnostic run.
 The new exhaustive results are not anticipated in the interpretation cells.
@@ -53,94 +53,38 @@ Legacy reports, verdict JSONs, random-sampling exports and superseded figures ar
 
 | Notebook | Description |
 |----------|-------------|
-| [`00_preprocessing.ipynb`](00_preprocessing.ipynb) | Regenerates the primary covariance file using regional GSR on DBS only, leaving MA unchanged, and duration matching. Required before the new LOAO analysis; the bundled file is not automatically updated. |
+| [`00_preprocessing.ipynb`](00_preprocessing.ipynb) | Regenerates the primary covariance file using regional GSR on DBS only, leaving MA unchanged, and duration matching. Required before the dissociation analysis; the bundled file is not automatically updated. |
 
 ---
 
-## R1 — Discrimination of responsive vs non-responsive states
+## R1 — Dissociation of responsive vs non-responsive states
+
+The analysis asks which sets of regions show an R-versus-NR change in Omega that mean FC and every
+single edge do not reproduce (D). There is no held-out validation: LOAO/LOPO were dropped because
+of too few animals, and their notebooks are archived in `supplementary/discarded/`. All AUCs are
+in-sample and descriptive. The workflow is specified in
+[`DISSOCIATION_PROCEDURE.md`](../DISSOCIATION_PROCEDURE.md). Its notebooks use short,
+sequential stage cells with explanations and partial outputs rather than hidden pipeline
+wrappers. The user executes the notebooks.
 
 | Notebook |    Description    | Output |
 |----------|-------------|--------|
-| [`R1_discrimination/R1_A_loao.ipynb`](R1_discrimination/R1_A_loao.ipynb) | **Primary analysis** - resumable ordinary LOAO, animal-balanced training ROC-AUC selection, Omega and symmetric scalar/vector FC baselines, training-only calibration, pooled out-of-fold ROC-/PR-AUC. Raw Omega (O), normalized Omega (O/S) and FC are selected with the same search; a final section refits each selection's own probability models (O/O/S selections: Omega scalar, (TC, DTC) vector and first-order Omega-gradient vector; FC selections: mean FC scalar and FC vector; families never crossed) and reports ROC-AUC/PR-AUC. Scalar pairwise versus scalar Omega is the dimension-matched comparison; pairwise vectors require a matched-dimensional HOI vector for a fair comparison. | `results/R1_A_loao/{dataset}_{predictions,selections,metrics,stability,region_frequency,sessions,fits}.csv`; feature-set evaluation: `results/R1_A_loao/{dataset}_features_{predictions,fits,pooled,animal,animal_summary}.csv` |
-| [`R1_discrimination/R1_D_synergy_loao.ipynb`](R1_discrimination/R1_D_synergy_loao.ipynb) | Synergy-constrained LOAO for raw Omega (`Omega_R` below zero in training); evaluates direction-enforced Omega, matched-region mean FC/vector, their combined model, and the best mean-FC reference anywhere. Reports pooled ROC-AUC/PR-AUC and fold-level AUCs when both classes are present; single-class folds are non-evaluable. | `results/R1_D_synergy/{dataset}_{selections,predictions,fits,pooled,animal,animal_summary}.csv`; additionally `{dataset}_fold_metrics.csv` |
-| [`R1_discrimination/R1_X_exhaustive_maximum.ipynb`](R1_discrimination/R1_X_exhaustive_maximum.ipynb) | Exploratory exhaustive search across all animals within each dataset. Retains the top K order-3/4 n-plets for Omega, mean Fisher-z, and a same-scan pairwise-vector logistic model in both score directions; stores all three feature representations and their AUCs for cross-evaluation. The apparent maxima are selection-biased and not generalization estimates. | `results/R1_X_exhaustive_maximum/{dataset}_{top_candidates,selected_candidate_summary,selected_scan_values}.csv` |
-| [`supplementary/S4_lopo_(old implementation).ipynb`](supplementary/S4_lopo_(old%20implementation).ipynb) | Archived scan-pair selection/LOPO implementation. Not the primary generalization estimate. | Legacy pair-based CSVs |
-| [`R1_discrimination/R1_B_region_sampling.ipynb`](R1_discrimination/R1_B_region_sampling.ipynb) | Sample millions of random n-plets, score each with PR-AUC, retain the top percentile, and aggregate into per-region participation maps (ΔΩ-weighted). | `results/R1_C_nplet_tails_PRAUC_with_deltaO_ALL.pkl.gz`, `results/R1_C_region_maps_PRAUC_deltaO.pkl.gz` |
-| [`R1_discrimination/R1_C_fig2.ipynb`](R1_discrimination/R1_C_fig2.ipynb) | **Figure 2** – Violin plots of Ω per condition for the optimal n-plets (MWU + Bonferroni correction) and CoCoMac brain maps of regional participation. | Fig 2 |
+| [`R1_discrimination/R1_A_O_fc_dissociation.py`](R1_discrimination/R1_A_O_fc_dissociation.py) | Stages 0–7: animal-aware inputs, label-free measures, exhaustive context for orders 3–4 and saved 100,000-sample context for 5–9, exhaustive ranking for 3–4 and annealing top-K archives for 5–9, dissociation against mean FC and every edge, exact selection-aware block permutations, descriptive models/maps and MA/DBS replication. K = 1,000 only; no LOAO/LOPO or performance contest. | `results/R_1_A_omega_fc_dissociation/`: scan tables, measure HDF5s, shared sample indices, global-context CSVs/figures, ranking and dissociation checkpoints, exact-null tables, characterization and overlap outputs. |
+| [`R1_discrimination/R1_B_dissociation_diagnostics.ipynb`](R1_discrimination/R1_B_dissociation_diagnostics.ipynb) | Reads observed R1_A checkpoints only. Separately per dataset/order/polarity: raw-gap/MAD diagnostics, effect and D distributions/upper tails, AUC versus D, eligible AUC distributions, maximum-AUC-with-D-positive and maximum-D winners, top-AUC subsets and family support. Exploratory/in-sample; no new p-values or brain rendering. | Existing dissociation results folder: `R1_B_*.csv` numerical summaries/candidates and `R1_B_*.png` diagnostics. Run before R1_C Part 3. |
+| [`R1_discrimination/R1_D_reviewer_followups.ipynb`](R1_discrimination/R1_D_reviewer_followups.ipynb) | Four order-separated follow-ups: unselected directional AUC prevalence versus all exact block assignments (observed included; maximum-over-orders correction); fixed R1_B winner transfer to the independent dataset; CT stimulation projections with animal summaries; fixed-network awake offsets across saved preprocessing variants (orders 3-4). No searches or brain rendering. Only background prevalence receives new permutation p-values; remaining outputs are descriptive. | Existing dissociation results folder: `R1_D_*.csv`, observed background AUC HDF5s and PNGs. Requires R1_A measure checkpoints, R1_B winner table and saved 01_B sensitivity HDF5; does not require R1_C to finish. |
+| [`R1_discrimination/R1_E_article_figures.ipynb`](R1_discrimination/R1_E_article_figures.ipynb) | Compact publication set: three main figures (design/background; mean D and availability; four anatomy/violin/effect examples) and two supplements (transfer/stimulation; selection diagnostics). Reuses A/B/C/D tables and only four existing brain membership PNGs: order-4 synergy/order-8 redundancy in MA/DBS. Shows and saves each image, followed by brief data-driven Results and Discussion. No preprocessing comparison or new measures/searches. | `results/R1_E_article_figures/`: five `R1_E_{Fig1,Fig2,Fig3,S1,S2}_*.{png,pdf}` pairs (PNG 600 dpi), `R1_E_figure_captions.csv`, selected-example and scale-summary CSVs. Inputs remain in the fixed dissociation folder. Requires R1_D sections 1-3 only, not its offset section. |
+| [`supplementary/discarded/`](supplementary/discarded) | **Archived, not used in the article:** `R1_A_loao`, `R1_A2_loao_anova`, `R1_A3_loao_logistic`, `R1_D_synergy_loao` (leave-one-animal-out selection and pairwise baselines), `R1_X_exhaustive_maximum`, `S4_lopo_(old implementation)`, `R1_B_region_sampling`, `R1_C_fig2_(old)` and the earlier `R_1_A_omega_fc_dissociation` notebook. LOAO was dropped because the number of animals does not support held-out evaluation. | Legacy outputs under `results/` are not refreshed. |
+| [`R1_discrimination/R1_C_fig2.ipynb`](R1_discrimination/R1_C_fig2.ipynb) | **Figure 2** – Part 1: manual/automatic descriptive scan-level violins, animal-condition means and counts, weighted AUC/effect/D annotations and effect-component panels; no scan-level significance tests. Stage-5 order-level mean-D inference is displayed separately, not attributed to exemplars. Part 2: original null-normalized CoCoMac maps. Part 3: order-separated exceptional-network membership, top-AUC participation and best incident-network AUC maps from R1_B. All brain rendering stays here. | `results/fig2_violins_{dataset}.pdf`; fixed dissociation folder: violin PNGs/metric/count CSVs, `fig2_order_level_inference.{png,pdf}`, original maps, `R1_C_*_exceptional_*.png`, per-order layouts and region/export tables. |
 
 ---
 
-### Primary LOAO workflow
+### Dropped: LOAO workflow
 
-The assistant prepares changes and static checks; the user runs scripts, notebooks and tests.
-
-1. Run [00](00_preprocessing.ipynb) to regenerate the GSR/duration-matched HDF5.
-2. Before the main analysis, run the separate order-5 benchmark from the repository root:
-
-   ```powershell
-   python notebooks\diagnostics\02_search_benchmark.py
-   ```
-
-   Optional `--datasets MA --animals A` restricts the benchmark. It never evaluates held-out scores.
-   The exhaustive reference covers 27,285,336 candidates per fold with 82 regions; assess runtime
-   before launching all folds. Timing columns cover both polarities together, not each direction.
-   The benchmark is diagnostic, not an automatic method selector: order 5 remains exhaustive.
-3. Optionally run the **GPU smoke pass** cell in [R1_A_loao](R1_discrimination/R1_A_loao.ipynb).
-   It scores one 2,048-candidate batch per exhaustive order and one SA iteration per restart;
-   it does not evaluate held-out scans or save results. The smoke cell and both LOAO runners
-   release temporary CUDA tensors and clear unused allocator cache; tensors retained elsewhere
-   in the notebook kernel cannot be freed by these calls.
-4. Run the separate exhaustive, annealing, and save cells in R1_A_loao for the full analysis.
-   Each completed dataset/held-out-animal/order/measure unit is checkpointed atomically under
-   `results/R1_A_loao/checkpoints/<run-id>/`; `run.log` records starts, completions, checkpoint reuse,
-   and full exception tracebacks. The run ID fingerprints the covariance file, metadata, datasets,
-   device, search settings, and order configuration. After an interruption, rerun the setup, settings,
-   inputs, and affected search cells: matching units are reused, while changed inputs/settings get a
-   separate run directory. After an interruption, restart the kernel before rerunning setup,
-   settings, inputs, and the affected search cell. Run the save and summary cells after both
-   search cells complete.
-   Exhaustive search displays candidate-level progress bars; annealing displays iteration progress
-   for each measure/polarity.
-
-Fixed settings: exhaustive candidates are scored in batches of 2,048; simulated annealing uses
-100 restarts, 10,000 iterations, 1,000 iterations without a strict AUC improvement before early
-stopping, temperature 0.05, cooling 0.99 and base seed 2026.
-The budget follows archived LOPO; the AUC-scale temperature was approved separately.
-Orders 3-5 are exhaustive, orders 6-9 use the existing shared THOI-derived annealer with
-candidate-score callbacks. FC never calls the HOI estimator. Both polarities use independent
-searches, with exact objective ties resolved by the lexicographically smallest sorted region tuple
-among evaluated candidates. Plateau tie replacements do not reset early stopping.
-
-Training weights are `1/(A_c * n_a,c)`, recomputed per fold. Each class has total weight one.
-Weighted scaling and fixed L2 logistic fits (`C=1`, weights total two, no inner CV) use training scans
-only. Scalars use the training-selected polarity; vector features are upper-triangle Fisher-z
-correlations in sorted selected-region order. Omega uses THOI with `T=None`, matching the existing
-covariance evaluation convention. Primary inputs have equal sample counts across scans.
-
-Metrics pool only responsive probabilities, never raw Omega across folds. PR-AUC means weighted
-average precision; chance is the saved weighted prevalence (0.5), not the raw scan fraction.
-Predictions retain animal/state/scan/session/run, held-out animal, selected n-plet, raw values and
-probabilities. The fit table records training means/scales, coefficients and intercepts for reuse;
-array-valued CSV cells are JSON. Jaccard overlap, region frequency and session counts are exported separately.
-
-These are estimates of a selection procedure, not validation of a universal n-plet. DBS animal/state
-confounding and few animals remain limitations. Mixed models and whole-pipeline permutation tests
-are Phase 2, not part of this notebook. Existing figure, brain-map and legacy CSV consumers remain
-descriptive/legacy and are not overwritten or automatically converted to LOAO.
-
-Focused checks for the user to run:
-
-```powershell
-python -m unittest discover -s tests -p test_validation.py
-```
-
----
-
-### R1_D — Synergy-constrained LOAO follow-up
-
-Run [`R1_D_synergy_loao.ipynb`](R1_discrimination/R1_D_synergy_loao.ipynb) after preprocessing. It performs polarity -1 raw-Omega selection with an animal-weighted training-awake median below zero, plus a best-mean-FC-anywhere reference. Exhaustive orders 3-5 traverse candidates once per order and update a separate best selection for each uncached fold; annealing orders 6-9 remain fold-specific. Results are checkpointed per fold under `results/R1_D_synergy/checkpoints/<run-id>/`; empty admissible folds remain empty and are reported.
-
-The held-out models use the same Omega-selected regions for direction-enforced Omega, mean FC, the FC vector, and FC vector plus Omega; the pairwise reference uses its separately selected n-plet. Criterion 1 uses pooled Omega ROC-AUC above 0.5; criterion 3 treats both matched-region pairwise models as near chance only when their ROC-AUCs are at most 0.55, otherwise the FC-vector-plus-Omega model must improve ROC-AUC over the FC vector. PR-AUC is reported alongside ROC-AUC, with pooled-score scale caveats for fold-specific models. Scalar Omega and scalar mean-FC form the dimension-matched comparison; a pairwise vector is not a fair comparison to scalar Omega without a matched-dimensional HOI vector. Results are saved to `results/R1_D_synergy/{dataset}_{selections,predictions,fits,pooled,animal,animal_summary}.csv` plus per-fold ROC-/PR-AUC in `{dataset}_fold_metrics.csv`. The notebook does not overwrite R1_A outputs.
+The leave-one-animal-out selection and pairwise-baseline workflow (`R1_A_loao`, `R1_D_synergy_loao`,
+`validation.py`, `diagnostics/02_search_benchmark.py`) is no longer part of the analysis: with three
+awake MA animals, two NR DBS animals and DBS responsiveness confounded with animal identity, held-out
+folds are one-class and cannot support a meaningful estimate. The code and archived notebooks remain
+for reference only; none of their results are used in the article.
 
 ---
 

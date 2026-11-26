@@ -311,19 +311,19 @@ def simulated_annealing_parallel(
     i_repeat = torch.arange(repeat * D, device=device)
 
     no_progress_count = 0  # torch.zeros(D)
-    pbar = trange(max_iterations, leave=True, position=0)
     metric_name = metric.__name__ if callable(metric) else metric
     if verbose != logging.WARNING:
         pbar = range(max_iterations)  # plain Python loop
     else:
-        pbar = trange(max_iterations, leave=True, position=0)
+        pbar = trange(max_iterations, leave=True, position=0, mininterval=2.0)
     for _ in pbar:
 
         # Get function name if metric is a function
         if not isinstance(pbar, range):  # only if tqdm
             description = progress_label or f"mean({metric_name})"
             pbar.set_description(
-                f"{description} = {(1 if largest else -1) * best_energy.mean()} - ES: {no_progress_count}"
+                f"{description} = {(1 if largest else -1) * best_energy.mean()} - ES: {no_progress_count}",
+                refresh=False,
             )
 
         # Generate new solution by modifying the current solution.
