@@ -1,6 +1,6 @@
 # High-order brain interactions distinguish wakefulness, anaesthesia, and modulation by deep brain stimulation
 
-Analysis code accompanying the article *High-order brain interactions distinguish wakefulness, anaesthesia, and modulation by deep brain stimulation*. See the article for the study design and methods.
+Analysis code accompanying the article *High-order brain interactions distinguish wakefulness, anaesthesia, and modulation by deep brain stimulation*.
 
 ## Setup
 
@@ -8,23 +8,20 @@ Create a Python environment and install the dependencies from the repository roo
 
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-pip install jupyterlab
 ```
 
-Install a CPU or CUDA build of PyTorch following the [PyTorch installation guide](https://pytorch.org/get-started/locally/). The larger searches benefit from a CUDA GPU. Start Jupyter with `jupyter lab` and follow the [notebook guide](notebooks/README.md).
+Install a CPU or CUDA build of PyTorch following the [PyTorch installation guide](https://pytorch.org/get-started/locally/). The larger searches benefit from a CUDA GPU. 
 
 ## Repository
 
-- [data/](data/) contains the input time series, scan metadata, and surface assets. See the [data guide](data/README.md).
+- [data/](data/) contains available input time series, scan metadata, and surface assets. The DBS time series are not public; covariance matrices for both datasets are included. See the [data guide](data/README.md).
 - [notebooks/](notebooks/) contains preprocessing, main analyses, and supplementary analyses.
 - [src/hoi_anesthesia/](src/hoi_anesthesia/) contains functions used by the notebooks.
 - `results/` contains generated numerical results and checkpoints.
 - `figures/` contains generated figures, organized by notebook folder.
 
-Run preprocessing first. The [notebook guide](notebooks/README.md) lists the remaining notebooks and their dependencies. Existing checkpoints are reused where supported by the notebooks.
+The included covariance matrices can be used directly. Regenerating them requires the original inputs, including the non-public DBS time series. The [notebook guide](notebooks/README.md) lists the notebooks and their dependencies. Existing checkpoints are reused where supported by the notebooks.
 
 ## Citation
 

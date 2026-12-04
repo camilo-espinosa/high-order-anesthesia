@@ -4,5 +4,12 @@ src/hoi_anesthesia/__pycache__
 .vscode/settings.json
 results/original_results.zip
 results/*
+!results/00_data_preparation/
+results/00_data_preparation/*
+!results/00_data_preparation/R0_A_preprocessing/
+results/00_data_preparation/R0_A_preprocessing/*
+!results/00_data_preparation/R0_A_preprocessing/covariance_matrices_gc.h5
+!results/00_data_preparation/R0_A_preprocessing/covariance_matrices_gc_MA_last_250.h5
 figures/*
 ARTICLE_NOTEBOOK_PLAN.md
+/data/data_DBS.mat

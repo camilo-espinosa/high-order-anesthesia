@@ -1,13 +1,14 @@
 # Data
 
-The analyses use cleaned, parcellated time series from two macaque datasets:
+The analyses use two macaque datasets:
 
 - `data_MA.mat` contains wakefulness and multi-anaesthesia runs.
-- `data_DBS.mat` contains wakefulness, propofol anaesthesia and thalamic stimulation runs.
 - `scan_metadata.csv` identifies each scan by dataset, state, zero-based scan index, animal, session and run.
 - [visualization/](visualization/) contains the cortical surface and region mapping used for brain maps.
 
 The MA dataset was described by Uhrig et al. (2018). Related time series are available from [Zenodo](https://zenodo.org/records/10572216) in `CoCoMac/timeseries.npy`. For DBS data, contact the corresponding authors of Tasserie et al. (2022).
+
+The cleaned DBS time-series file `data_DBS.mat` is not publicly available. The processed covariance matrices for both datasets are included in `results/00_data_preparation/R0_A_preprocessing/`, including the MA last-250-volume matrices. Analysis notebooks can use these matrices without the DBS time series; regenerating the matrices with R0_A requires the original inputs.
 
 ## Covariance matrices
 

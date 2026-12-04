@@ -6,7 +6,7 @@ Run notebooks from within the repository using the environment described in the 
 
 | Notebook | Inputs and outputs |
 |---|---|
-| [R0_A_preprocessing](00_data_preparation/R0_A_preprocessing.ipynb) | Reads the input data and generates covariance matrices. Run first. |
+| [R0_A_preprocessing](00_data_preparation/R0_A_preprocessing.ipynb) | Generates covariance matrices from the original input data. The matrices are included; rerunning requires the non-public DBS time series. |
 | [R0_B_inputs_and_design](00_data_preparation/R0_B_inputs_and_design.ipynb) | Reads the covariance matrices and input metadata; produces study input summaries. |
 
 ## Main analyses
@@ -35,5 +35,3 @@ Run these in the order shown. R1_B calculates or reuses the selected-order check
 | [S6_A_exemplars](supplementary/S6_dissociation_exemplars/S6_A_exemplars.ipynb) | Dissociation-selected exemplars; requires R1_A. |
 | [S7_A_regional_enrichment](supplementary/S7_regional_enrichment/S7_A_regional_enrichment.ipynb) | Enrichment across orders; requires R2_A and reuses the shared results from R1_B. |
 | [S8_A_cross_dataset_exemplars](supplementary/S8_cross_dataset_exemplars/S8_A_cross_dataset_exemplars.ipynb) | Cross-dataset exemplar comparisons; requires R1_A. |
-| [S9_A_annealing_search](supplementary/S9_annealing_validation/S9_A_annealing_search.ipynb) | Annealing-based held-out search; requires R0_A. |
-| [S9_B_annealing_summary](supplementary/S9_annealing_validation/S9_B_annealing_summary.ipynb) | Summarises the S9 search; requires S9_A. |
