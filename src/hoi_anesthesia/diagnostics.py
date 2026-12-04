@@ -7,18 +7,16 @@ Time series follow the THOI convention: one scan is an array of shape (T, N)
 from __future__ import annotations
 
 import itertools
-import logging
 import math
 from pathlib import Path
 
 import h5py
 import numpy as np
-import torch
-from scipy import signal, stats
+from scipy import signal
 from scipy.io import loadmat
 from scipy.ndimage import gaussian_filter1d
 from thoi.commons import gaussian_copula_covmat
-from thoi.measures.gaussian_copula import multi_order_measures, nplets_measures
+from thoi.measures.gaussian_copula import multi_order_measures
 from src.hoi_anesthesia.states import NONRESPONSIVE_STATES, RESPONSIVE_STATES
 
 TR_SECONDS = {"MA": 2.4, "DBS": 1.25}
@@ -84,15 +82,6 @@ def state_class(dataset, state):
     return "descriptive"
 
 
-def classification_arrays(covs_by_state, dataset):
-    """Stack covariances as [responsive..., non-responsive...]; y = 1 for responsive."""
-    c = [covs_by_state[s] for s in RESPONSIVE_STATES[dataset]]
-    nr = [covs_by_state[s] for s in NONRESPONSIVE_STATES[dataset]]
-    X = np.concatenate(c + nr, axis=0)
-    n_c = sum(len(a) for a in c)
-    y = np.zeros(len(X), dtype=int)
-    y[:n_c] = 1
-    return X, y
 
 
 def to_builtin(obj):
@@ -167,35 +156,8 @@ def regress_global_signal(x, standardize=True):
     return x - design @ beta
 
 
-def global_signal_metrics(x):
-    """Strength of the shared (global) component in one scan."""
-    z = zscore_regions(x)
-    n_regions = z.shape[1]
-    corr = np.corrcoef(z.T)
-    off = upper(corr)
-    g = z.mean(axis=1)
-    g_std = (g - g.mean()) / g.std()
-    r_with_g = (z * g_std[:, None]).mean(axis=0)
-    eigvals = np.linalg.eigvalsh(corr)
-    g_raw = (x - x.mean(axis=0)).mean(axis=1)
-    return {
-        "gs_r2_median": float(np.median(r_with_g**2)),
-        "mean_r": float(off.mean()),
-        "frac_neg_r": float((off < 0).mean()),
-        "pc1_frac": float(eigvals[-1] / n_regions),
-        "gs_definition_corr": float(np.corrcoef(g, g_raw)[0, 1]),
-    }
 
 
-def gsr_covariance_change(x):
-    """How much regional GSR changes the Gaussian-copula correlation structure."""
-    before = upper(cov_to_corr(gaussian_copula_covmat(x)))
-    after = upper(cov_to_corr(gaussian_copula_covmat(regress_global_signal(x))))
-    return {
-        "mean_r_gc_before": float(before.mean()),
-        "mean_r_gc_after": float(after.mean()),
-        "mean_abs_delta_r_gc": float(np.abs(after - before).mean()),
-    }
 
 
 # --------------------------------------------------------------------------- #
@@ -242,23 +204,6 @@ def notch_frequency(f, p, f0=0.03, half_width=0.005):
     return float(f[centre][np.argmin(p[centre])])
 
 
-def spectral_metrics(x, tr, bands):
-    f, p = welch_psd(x, tr)
-    fp, pp = periodogram_psd(x, tr)
-    lo, hi = bands["pass_low"], bands["pass_high"]
-    in_band = band_fraction(f, p, lo, hi)
-    mask = (f >= lo) & (f <= hi)
-    return {
-        "frac_in_band": in_band,
-        "frac_out_of_band": band_fraction(f, p, bands["out_of_band_from"], np.inf),
-        "frac_above_ma_nyquist": (
-            band_fraction(f, p, bands["ma_nyquist"], np.inf) if f.max() > bands["ma_nyquist"] else np.nan
-        ),
-        "low_frac_in_band": band_fraction(f, p, lo, bands["low_split"]) / in_band,
-        "centroid_in_band_hz": float((f[mask] * p[mask]).sum() / p[mask].sum()),
-        "notch_depth": notch_depth(fp, pp, f0=bands["notch"]),
-        "notch_hz": notch_frequency(fp, pp, f0=bands["notch"]),
-    }
 
 
 # --------------------------------------------------------------------------- #
@@ -331,17 +276,8 @@ def apply_pipeline(x, dataset, gsr=False, temporal=None, antialias=False,
 # --------------------------------------------------------------------------- #
 # Statistics
 # --------------------------------------------------------------------------- #
-def cliffs_delta(a, b):
-    """P(a > b) - P(a < b)."""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    u = stats.mannwhitneyu(a, b, alternative="two-sided").statistic
-    return float(2.0 * u / (len(a) * len(b)) - 1.0)
 
 
-def average_precision_columns(y, scores):
-    """Column-wise average precision, including tied scores, as in scikit-learn."""
-    order = np.argsort(-scores, axis=0, kind="stable")
-    return _average_precision_sorted(np.asarray(y, dtype=float)[order], scores, order)
 
 
 def _average_precision_sorted(ys, scores, order):
@@ -387,16 +323,6 @@ def sample_nplets(n_regions, order, n_samples, rng):
     return np.array(out)
 
 
-@torch.no_grad()
-def omega_matrix(covs, nplets, device="cpu", batch_size=2048):
-    """O-information for every scan and n-plet: covs (D, N, N), nplets (B, k) -> (D, B)."""
-    X = torch.as_tensor(np.asarray(covs), dtype=torch.float64, device=device)
-    nplets_t = torch.as_tensor(np.asarray(nplets), dtype=torch.long, device=device)
-    measures = nplets_measures(
-        X, nplets=nplets_t, covmat_precomputed=True, device=device, verbose=logging.WARNING,
-        batch_size=batch_size,
-    )
-    return measures[..., 2].detach().cpu().numpy().T
 
 
 def omega_class_summary(omega, y):
@@ -410,50 +336,6 @@ def omega_class_summary(omega, y):
     }
 
 
-def exhaustive_omega_summary(
-    covs, y, order, batch_size=2048, device="cpu", output_group: h5py.Group | None = None,
-):
-    """Enumerate n-plets in batches, optionally persisting every scan-level value.
-
-    Entries follow itertools.combinations order, shared across datasets and variants.
-    Saved omega has axes (scan, n-plet); nplets contains zero-based region indices.
-    """
-    total = math.comb(covs.shape[-1], order)
-    summary = {key: np.empty(total) for key in ("C", "NR", "delta")}
-    offset = 0
-    if output_group is not None:
-        saved_omega = output_group.create_dataset(
-            "omega", shape=(len(covs), total), dtype=np.float64,
-            chunks=(1, min(batch_size, total)), compression="gzip", shuffle=True,
-        )
-        saved_nplets = output_group.create_dataset(
-            "nplets", shape=(total, order), dtype=np.int32,
-            chunks=(min(batch_size, total), order), compression="gzip", shuffle=True,
-        )
-        output_group.attrs["complete"] = False
-
-    def collect(nplets, tc, dtc, omega, s, batch_number):
-        nonlocal offset
-        scan_values = omega.detach().cpu().numpy().T
-        values = omega_class_summary(scan_values, y)
-        end = offset + len(nplets)
-        if output_group is not None:
-            saved_omega[:, offset:end] = scan_values
-            saved_nplets[offset:end] = nplets.detach().cpu().numpy()
-        for key in summary:
-            summary[key][offset:end] = values[key]
-        offset = end
-
-    multi_order_measures(
-        covs, min_order=order, max_order=order, covmat_precomputed=True,
-        T=None, device=device, batch_size=batch_size * len(covs),
-        batch_data_collector=collect, batch_aggregation=lambda batches: None,
-    )
-    if offset != total:
-        raise RuntimeError(f"Exhaustive enumeration returned {offset} of {total} n-plets.")
-    if output_group is not None:
-        output_group.attrs["complete"] = True
-    return summary
 
 
 def save_exhaustive_comparison(covs_by_dataset, labels_by_dataset, order, variant_group,

@@ -10,8 +10,6 @@ import logging
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
-import torch.nn.functional as F
-from thoi.typing import TensorLikeArray
 from thoi.commons import _normalize_input_data
 from thoi.measures.gaussian_copula import _get_tc_dtc_from_batched_covmat
 from thoi.measures.utils import _all_min_1_ids, _gaussian_entropy_bias_correction
