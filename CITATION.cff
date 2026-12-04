@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "High-order brain interactions distinguish awake states, general anesthesia, and recovery under deep brain stimulation"
+title: "High-order brain interactions distinguish wakefulness, anaesthesia, and modulation by deep brain stimulation"
 type: software
 repository-code: "https://github.com/camilo-espinosa/high-order-anesthesia"
 license: MIT
