@@ -1,5 +1,13 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
+authors:
+  - family-names: "Espinosa Curilem"
+    given-names: "Camilo"
+    affiliation: "Advanced Mining Technology Center"
+  - family-names: "Cofre"
+    given-names: "Rodrigo"
+    affiliation: "Université Côte d’Azur, INRIA CRONOS Team, Sophia Antipolis, France"
+    email: "rodrigo.cofre-torres@inria.fr"
 title: "High-order brain interactions distinguish wakefulness, anaesthesia, and modulation by deep brain stimulation"
 type: software
 repository-code: "https://github.com/camilo-espinosa/high-order-anesthesia"
