@@ -1,3 +1,4 @@
+from .paths import relative_path
 import torch
 import matplotlib.colors as mcolors
 import matplotlib.cm as cm
@@ -130,7 +131,7 @@ def _cocomac_surface_geometry(surface_path, label_path, _surface_mtime, _label_m
     coords, faces = surface.load_surf_mesh(str(surface_path))
     region_map = nib.load(str(label_path)).darrays[0].data.astype(int)
     if region_map.shape != (len(coords),):
-        raise ValueError(f"{label_path}: region labels do not match {surface_path}.")
+        raise ValueError(f"{relative_path(label_path)}: region labels do not match {relative_path(surface_path)}.")
     atlas_labels = np.concatenate([np.arange(0, 41), np.arange(42, 83)])
     region_indices = np.full(region_map.shape, 82, dtype=np.intp)
     for index, label in enumerate(atlas_labels):

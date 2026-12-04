@@ -36,7 +36,7 @@ def load(dataset, cov_file="covariance_matrices_gc.h5", gsr=False):
     meta = pd.read_csv(DATA / "scan_metadata.csv", dtype={"animal": "string"})
     meta.loc[(meta.dataset == "MA") & (meta.animal == "L"), "animal"] = "Ki"
     mats, rows = [], []
-    with h5py.File(DATA / cov_file) as f:
+    with h5py.File(ROOT / "results" / "R0_A_preprocessing" / cov_file) as f:
         for state in f[dataset]:
             c = f[dataset][state][:].astype(np.float64)
             r = meta[(meta.dataset == dataset) & (meta.state == state)].sort_values("scan_index")

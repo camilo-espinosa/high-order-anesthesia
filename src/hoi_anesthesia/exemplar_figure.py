@@ -6,7 +6,20 @@ from matplotlib.lines import Line2D
 from .article_measures import animal_weights, labels, load, measures, weighted_auc
 from .coupling import panel_letter
 from .surface_maps import render
-from .design_plot import COND
+COND = {
+    "MA_awake": dict(c='#191919', label="Awake", light=False),
+    "ts_selv2": dict(c="#008a17", label="Sevo light", light=True),
+    "ts_selv4": dict(c="#008a17", label="Sevo deep", light=False),
+    "moderate_propofol": dict(c="#6a4ce2", label="Propofol light", light=True),
+    "deep_propofol": dict(c="#6a4ce2", label="Propofol deep", light=False),
+    "ketamine": dict(c="#f2a600", label="Ketamine", light=False),
+    "DBS_awake": dict(c='#191919', label="Awake", light=False),
+    "ts_off": dict(c="#6a4ce2", label="Off (propofol)", light=False),
+    "ts_on_3V_control": dict(c="#00b894", label="VL low", light=True),
+    "ts_on_5V_control": dict(c="#00b894", label="VL high", light=False),
+    "ts_on_3V": dict(c="#f2a600", label="CT low", light=True),
+    "ts_on_5V": dict(c="#ec4647", label="CT high", light=False),
+}
 
 ORDER = {'MA': ['MA_awake', 'ts_selv2', 'ts_selv4', 'moderate_propofol', 'deep_propofol', 'ketamine'], 'DBS': ['DBS_awake', 'ts_off', 'ts_on_3V_control', 'ts_on_5V_control', 'ts_on_3V', 'ts_on_5V']}
 F = SimpleNamespace(FULL_W=7.5, INK='#191919', INK2='#666666', GRID='#d9d9d9', ORDER=ORDER, COND=COND, panel_letter=panel_letter, render=render)
