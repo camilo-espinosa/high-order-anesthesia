@@ -1,50 +1,23 @@
 # Data
 
+The analyses use cleaned, parcellated time series from two macaque datasets:
+
+- `data_MA.mat` contains wakefulness and multi-anaesthesia runs.
+- `data_DBS.mat` contains wakefulness, propofol anaesthesia and thalamic stimulation runs.
+- `scan_metadata.csv` identifies each scan by dataset, state, zero-based scan index, animal, session and run.
+- [visualization/](visualization/) contains the cortical surface and region mapping used for brain maps.
+
+The MA dataset was described by Uhrig et al. (2018). Related time series are available from [Zenodo](https://zenodo.org/records/10572216) in `CoCoMac/timeseries.npy`. For DBS data, contact the corresponding authors of Tasserie et al. (2022).
+
 ## Covariance matrices
 
-`covariance_matrices_gc.h5` -- **included in this repository** (12 MB)
+[R0_A_preprocessing.ipynb](../notebooks/00_data_preparation/R0_A_preprocessing.ipynb) reads the cleaned MATLAB inputs and writes Gaussian-copula covariance matrices to `results/00_data_preparation/R0_A_preprocessing/`. For DBS, it regresses the regional global signal from each full scan and then retains every other sample. For MA, it retains the first 250 samples. Both resulting time series have 250 samples per scan. The notebook also writes a separate MA matrix file based on the last 250 samples.
 
-This HDF5 file contains pre-computed Gaussian-copula covariance matrices derived from the raw time series published in:
-- **MA dataset** (Uhrig et al. 2018): https://zenodo.org/records/10572216 (file: `CoCoMac/timeseries.npy`)
-- **DBS dataset** (Tasserie et al. 2022): contact corresponding authors
+Each HDF5 file has groups for the datasets and their states. A state dataset has shape `(number of scans, 82, 82)`. Its scan order follows `scan_index` in `scan_metadata.csv`.
 
-See `notebooks/00_preprocessing.ipynb` for the full preprocessing pipeline.
-The notebook regenerates the primary file from the cleaned MA/DBS MATLAB inputs used by the
-diagnostics, checking state counts and scan indices against `scan_metadata.csv`. It fits regional
-OLS global-signal regression to each full DBS scan only (MA is not regressed), then retains the
-first 250 MA samples (~600 s) or every other DBS sample (250 points, ~625 s) before the Gaussian copula.
-The acquisition band-pass and MA-only notch are unchanged; no-GSR and added-DBS-notch
-sensitivities remain in `notebooks/diagnostics/01_B_omega_sensitivity.ipynb`.
+| Dataset | State keys |
+|---|---|
+| MA | `MA_awake`, `moderate_propofol`, `deep_propofol`, `ketamine`, `ts_selv2`, `ts_selv4` |
+| DBS | `DBS_awake`, `ts_off`, `ts_on_3V_control`, `ts_on_5V_control`, `ts_on_3V`, `ts_on_5V` |
 
-## Scan metadata
-
-`scan_metadata.csv` contains one row per scan represented in `covariance_matrices_gc.h5`, with
-dataset, state, zero-based scan index within that state, animal, session, and run. The MA mapping
-comes from `results/diagnostics/01_A_ma_scan_monkey_map.csv`; the DBS mapping comes from
-`metadata_DBS.ods`. Deleted DBS scans are excluded. The 5V-control cleaned index correction (19 to
-18) is reflected in the CSV.
-
-HDF5 file with structure:
-
-```
-covs/
-  MA/
-    MA_awake          -> ndarray(n_subjects, 82, 82)
-    ts_selv2          -> ndarray(n_subjects, 82, 82)
-    ts_selv4          -> ndarray(n_subjects, 82, 82)
-    moderate_propofol -> ndarray(n_subjects, 82, 82)
-    deep_propofol     -> ndarray(n_subjects, 82, 82)
-    ketamine          -> ndarray(n_subjects, 82, 82)
-  DBS/
-    DBS_awake         -> ndarray(n_subjects, 82, 82)
-    ts_on_5V          -> ndarray(n_subjects, 82, 82)
-    ts_on_3V          -> ndarray(n_subjects, 82, 82)
-    ts_on_3V_control  -> ndarray(n_subjects, 82, 82)
-    ts_on_5V_control  -> ndarray(n_subjects, 82, 82)
-    ts_off            -> ndarray(n_subjects, 82, 82)
-```
-
-The 82 regions are **CoCoMac** parcellation regions.
-See `notebooks/00_preprocessing.ipynb` for how to compute these matrices
-from raw time series downloaded from Zenodo:
-https://zenodo.org/records/10572216  (file: `CoCoMac/timeseries.npy`)
+The 82 variables correspond to CoCoMac Regional Map regions. The DBS `control` keys denote ventral lateral thalamic stimulation. The other stimulation keys denote central-thalamic stimulation at 3 V or 5 V.

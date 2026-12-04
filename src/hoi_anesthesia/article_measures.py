@@ -16,7 +16,7 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
-OUT = ROOT / "results" / "R2_selection_free"
+OUT = ROOT / "results" / "02_widespread_signatures"
 
 DEV = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 LN2 = np.log(2.0)
@@ -36,7 +36,7 @@ def load(dataset, cov_file="covariance_matrices_gc.h5", gsr=False):
     meta = pd.read_csv(DATA / "scan_metadata.csv", dtype={"animal": "string"})
     meta.loc[(meta.dataset == "MA") & (meta.animal == "L"), "animal"] = "Ki"
     mats, rows = [], []
-    with h5py.File(ROOT / "results" / "R0_A_preprocessing" / cov_file) as f:
+    with h5py.File(ROOT / "results" / "00_data_preparation" / "R0_A_preprocessing" / cov_file) as f:
         for state in f[dataset]:
             c = f[dataset][state][:].astype(np.float64)
             r = meta[(meta.dataset == dataset) & (meta.state == state)].sort_values("scan_index")

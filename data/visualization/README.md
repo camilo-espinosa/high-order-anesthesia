@@ -1,6 +1,6 @@
 # Visualization assets
 
-Surface mesh files for brain map rendering are included in this directory.
+Surface mesh files for the article's regional brain maps are included in this directory. The mapping assigns the 82 CoCoMac Regional Map regions to the F99 surface.
 
 ## Files
 

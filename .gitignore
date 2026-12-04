@@ -4,4 +4,5 @@ src/hoi_anesthesia/__pycache__
 .vscode/settings.json
 results/original_results.zip
 results/*
+figures/*
 ARTICLE_NOTEBOOK_PLAN.md
